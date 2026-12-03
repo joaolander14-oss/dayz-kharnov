@@ -25,12 +25,12 @@
     if (c.batt == null) c.batt = rnd() < .45;
     if (!c.batt) { const b = K.findItem(P, q => q.id === 'battery'); if (!b) { G.msg('O carro está sem bateria. Traga uma bateria.', '#a89968'); return; } G.detachN(b.it, 1); c.batt = true; G.msg('Você instala uma bateria no carro.', '#8ac060'); }
     W.obj[i] = 0; W.aux[i] = 0;
-    const S0 = (K.VT && K.VT[c.vt]) || { sp: 9, acc: 6, turn: 1.9, hp: 100, fuel: 1, mass: 1, L: .8, W: .35, n: 'Carro' }; const v = { x: c.x + .5, y: c.y + .5, ang: c.dir ? Math.PI / 2 : 0, v: 0, c, hp: c.hp, S: S0 }; G.veh.push(v); P.drive = v; P.hand = null; P.act = null; P.flash = false;
+    const S0 = (K.VT && K.VT[c.vt]) || { sp: 9, acc: 6, turn: 1.9, hp: 100, fuel: 1, mass: 1, L: .8, W: .35, n: 'Carro' }; const v = { x: c.x + .5, y: c.y + .5, ang: c.ang != null ? c.ang : (c.dir ? Math.PI / 2 : 0), v: 0, c, hp: c.hp, S: S0 }; G.veh.push(v); P.drive = v; P.hand = null; P.act = null; P.flash = false;
     G.msg('Você liga: ' + S0.n + '. W/S acelera, A/D vira, Espaço freia, G sai.', '#d8c898'); G.noise(v.x, v.y, 30, 'engine');
   }
   function leave(v, silent) {
     const P = G.P, W = G.W; P.drive = null; v.v = 0; v.c.hp = v.hp; const i = Math.floor(v.y) * W.N + Math.floor(v.x);
-    const c = v.c; c.x = Math.floor(v.x); c.y = Math.floor(v.y); c.dir = Math.abs(Math.cos(v.ang)) >= Math.abs(Math.sin(v.ang)) ? 0 : 1;
+    const c = v.c; c.x = Math.floor(v.x); c.y = Math.floor(v.y); c.dir = Math.abs(Math.cos(v.ang)) >= Math.abs(Math.sin(v.ang)) ? 0 : 1; c.ang = v.ang;
     if (!W.obj[i]) { W.obj[i] = O.CAR; W.aux[i] = c.id + 1; }
     const k = G.veh.indexOf(v); if (k >= 0) G.veh.splice(k, 1);
     if (silent) return;

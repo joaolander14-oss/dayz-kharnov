@@ -6,7 +6,8 @@
     const dir = o.dir | 0, front = dir >= 1 && dir <= 3, back = dir >= 5 && dir <= 7, side = !front && !back;
     const fx = dir === 0 ? 1 : dir === 4 ? -1 : (dir === 1 || dir === 7) ? 1 : (dir === 3 || dir === 5) ? -1 : 0;
     const st = o.stance || 0, mv = !!o.moving, fr = o.frame | 0, ph = fr % 4;
-    const OUT = '#14100c', skin = o.skin || '#d9a577', hair = o.hair || '#2a1e18';
+    const diag = (dir & 1) === 1, fem = o.sex === 'f', hs = o.hs != null ? o.hs : (fem ? 1 : 0), beard = o.beard | 0;
+    const zom0 = !!o.zombie, OUT = '#14100c', skin = o.skin || '#d9a577', hair = o.hair || '#2a1e18';
     const shirt = o.shirt || '#e6e0d0', pants = o.pants || '#3f5470', boots = o.boots || '#2a1e18', top = o.jacket || shirt;
     const R = (px, py, w, h, c) => { x.fillStyle = c; x.fillRect(Math.round(px), Math.round(py), w, h); };
     // retângulo com volume: luz à esquerda/cima, sombra à direita/baixo
@@ -28,12 +29,13 @@
     const cr = st === 1;
     const sw = mv ? [0, 1, 0, -1][ph] : 0, lift = mv ? (ph === 1 ? 1 : ph === 3 ? 1 : 0) : 0;
     const hipY = sy - (cr ? 8 : 13), lean = cr ? fx * 3 : (mv && o.run ? fx : 0);
-    const tH = cr ? 10 : 12, ty = hipY - tH, torsoW = side ? 6 : 10;
+    const tH = cr ? 10 : 12, ty = hipY - tH, torsoW = (side ? 6 : diag ? 8 : 10) - (fem && !side ? 1 : 0);
     const tx = sx - (torsoW >> 1) + lean;
     // ---------- pernas ----------
-    const legW = 3, hw = side ? 0 : 3;
+    const legW = 3, hw = side ? 0 : (diag ? 2 : 3);
     const legs = (offX, ph2, far) => {
-      const lx0 = side ? sx - 1 + offX * 3 * (mv ? 1 : 0) : sx - hw - 1 + (far ? hw * 2 - 1 : 0);
+      const lx0 = (side ? sx - 1 + offX * 3 * (mv ? 1 : 0) : sx - hw - 1 + (far ? hw * 2 - 1 : 0)) + (diag ? (far ? fx * 1 : -fx * 1) : 0);
+      const dz = diag && ((far && fx > 0) || (!far && fx < 0)) ? 0 : (diag ? 1 : 0);
       const up = far ? lift : (mv ? 1 - lift : 0);
       if (cr) { // joelhos dobrados
         const kx = lx0 + fx * 2, ky = hipY + 3;
@@ -78,9 +80,27 @@
     // ---------- cabeça ----------
     const hx = sx - 3 + lean + (cr ? fx * 2 : 0) + (side ? fx : 0), hy = ty - 8 + (cr ? 1 : 0);
     B(hx, hy, 7, 8, skin);
-    if (front) { R(hx, hy, 7, 2, hair); R(hx, hy, 1, 4, hair); R(hx + 6, hy, 1, 4, hair); R(hx + 1, hy + 3, 2, 1, '#14100c'); R(hx + 4, hy + 3, 2, 1, '#14100c'); if (zom) { R(hx + 1, hy + 3, 2, 1, '#c02020'); R(hx + 4, hy + 3, 2, 1, '#c02020'); R(hx + 2, hy + 6, 3, 1, '#4a1010'); } else R(hx + 2, hy + 6, 3, 1, sh(skin, .7)); }
-    else if (back) { R(hx, hy, 7, 5, hair); R(hx + 1, hy + 5, 5, 1, sh(hair, .8)); }
-    else { R(hx, hy, 7, 3, hair); R(fx > 0 ? hx : hx + 3, hy + 3, 4, 3, hair); const ex = fx > 0 ? hx + 4 : hx + 2; R(ex, hy + 3, 1, 1, zom ? '#c02020' : '#14100c'); R(fx > 0 ? hx + 6 : hx, hy + 4, 1, 1, sh(skin, .85)); }
+    const hdx = diag ? fx : 0; // cabeça girada 3/4 nas diagonais
+    if (front) {
+      if (diag) { R(hx + hdx, hy, 7, 2, hair); R(fx > 0 ? hx : hx + 6, hy, 1, 5, hair); }
+      else { R(hx, hy, 7, 2, hair); R(hx, hy, 1, 4, hair); R(hx + 6, hy, 1, 4, hair); }
+      const e1 = hx + (diag ? (fx > 0 ? 2 : 1) : 1), e2 = hx + (diag ? (fx > 0 ? 5 : 4) : 4);
+      R(e1, hy + 3, diag && fx > 0 ? 1 : 2, 1, zom0 ? '#c02020' : OUT); R(e2, hy + 3, diag && fx < 0 ? 1 : 2, 1, zom0 ? '#c02020' : OUT);
+      if (zom0) R(hx + 2, hy + 6, 3, 1, '#4a1010'); else R(hx + 2 + hdx, hy + 6, 3, 1, fem ? '#a04a4a' : sh(skin, .7));
+      if (diag) R(fx > 0 ? hx + 6 : hx, hy + 4, 1, 2, sh(skin, .8));
+      if (beard && !fem) { R(hx + 1, hy + 5, 5, beard > 1 ? 4 : 2, sh(hair, .9)); }
+    }
+    else if (back) { R(hx, hy, 7, 5, hair); R(hx + 1, hy + 5, 5, 1, sh(hair, .8)); if (diag) R(fx > 0 ? hx + 5 : hx, hy + 4, 2, 2, sh(skin, .85)); }
+    else { R(hx, hy, 7, 3, hair); R(fx > 0 ? hx : hx + 3, hy + 3, 4, 3, hair); const ex = fx > 0 ? hx + 4 : hx + 2; R(ex, hy + 3, 1, 1, zom0 ? '#c02020' : OUT); R(fx > 0 ? hx + 6 : hx, hy + 4, 1, 1, sh(skin, .85)); if (beard && !fem) R(fx > 0 ? hx + 3 : hx + 1, hy + 5, 3, beard > 1 ? 4 : 2, sh(hair, .9)); }
+    // estilos de cabelo
+    if (!zom0) {
+      if (hs === 2) { /* careca */ R(hx, hy, 7, 1, sh(skin, 1.1)); }
+      else if (hs === 1 || fem) { // longo: cai pelos lados/costas
+        if (back || side) R(hx, hy + 4, 7, 4 + (fem ? 2 : 1), hair); else { R(hx, hy + 2, 1, 6, hair); R(hx + 6, hy + 2, 1, 6, hair); }
+        R(hx, hy - 1, 7, 1, hair);
+      } else if (hs === 3) { R(hx + 2, hy - 3, 3, 3, hair); R(hx + 2, hy - 1, 3, 1, sh(hair, 1.2)); } // moicano
+      else if (hs === 4) { R(hx + (fx >= 0 ? -2 : 6), hy + 1, 3, 5, hair); R(hx, hy - 1, 7, 1, hair); } // rabo
+    }
     if (o.mask) R(hx + 1, hy + 5, 5, 3, o.mask);
     if (o.hat) { R(hx - 1, hy - 1, 9, 3, o.hat); if (o.hatH) { R(hx - 1, hy - 1, 9, 5, o.hat); R(hx, hy - 2, 7, 1, sh(o.hat, 1.2)); } else if (side) R(fx > 0 ? hx + 5 : hx - 2, hy + 1, 4, 1, sh(o.hat, .8)); }
     if (o.blood) { R(tx + 1 + (o.blood % 3), ty + 3, 3, 3, '#8a1818'); R(hx + 3, hy + 5, 1, 3, '#8a1818'); }

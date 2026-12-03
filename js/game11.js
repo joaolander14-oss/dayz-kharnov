@@ -92,21 +92,28 @@
   function spawnAll() { for (const p of N.players.values()) if (p.pid !== N.me) spawnAvatar(p); }
 
   // STUN + TURN públicos (necessário quando os jogadores estão em redes diferentes / atrás de NAT)
-  const ICE = { iceServers: [
-    { urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' },
-    { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
-    { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
-    { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }
-  ], iceCandidatePoolSize: 4 };
+  // TURN próprio (opcional): formato  turn:host:porta | usuario | senha   (salvo no navegador). Os TURN públicos grátis antigos não respondem mais.
+  const getTurn = () => { try { const q = new URLSearchParams(location.search).get('turn'); const raw = q || localStorage.getItem('kz_turn') || ''; const [u, n, c] = raw.split('|').map(x => (x || '').trim()); return u ? { urls: u.split(',').map(x => x.trim()), username: n, credential: c } : null; } catch (e) { return null; } };
+  const mkIce = () => { const l = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'stun:global.stun.twilio.com:3478' }]; const t = getTurn(); if (t) l.push(t); return { iceServers: l, iceCandidatePoolSize: 2 }; };
+  async function netTest(out) {
+    const say = t => out(t); const lines = [];
+    const push = t => { lines.push(t); say(lines.join(' · ')); };
+    try { const r = await fetch('https://0.peerjs.com/peerjs/id', { cache: 'no-store' }); push('Servidor de sala: ' + (r.ok ? 'OK' : 'erro ' + r.status)); } catch (e) { push('Servidor de sala: BLOQUEADO'); }
+    const probe = async s => { const pc = new RTCPeerConnection({ iceServers: [s] }), ty = new Set(); pc.onicecandidate = e => { const m = e.candidate && / typ (\w+)/.exec(e.candidate.candidate); if (m) ty.add(m[1]); }; pc.createDataChannel('x'); await pc.setLocalDescription(await pc.createOffer()); await new Promise(r => { const t = setTimeout(r, 6000); pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); r(); } }; }); pc.close(); return ty; };
+    try { const t = await probe({ urls: 'stun:stun.l.google.com:19302' }); push('STUN (descobrir IP público): ' + (t.has('srflx') ? 'OK' : 'FALHOU — rede bloqueia UDP')); } catch (e) { push('STUN: erro'); }
+    const tu = getTurn();
+    if (tu) { try { const t = await probe(tu); push('Seu TURN: ' + (t.has('relay') ? 'OK (relé funcionando)' : 'NÃO respondeu — confira URL/usuário/senha')); } catch (e) { push('Seu TURN: erro'); } }
+    else push('TURN: nenhum configurado (só funciona se as duas redes permitirem conexão direta)');
+  }
   const netErr = e => ({ 'peer-unavailable': 'Sala não encontrada. Confira o código (e se o anfitrião ainda está com a sala aberta).', 'network': 'Sem acesso ao servidor de conexão. Verifique a internet/firewall.', 'server-error': 'Servidor de conexão indisponível. Tente de novo em instantes.', 'socket-error': 'Conexão com o servidor caiu. Tente de novo.', 'socket-closed': 'Conexão com o servidor fechou. Tente de novo.', 'browser-incompatible': 'Navegador sem suporte a WebRTC.', 'webrtc': 'Falha no WebRTC (rede bloqueou).' }[e.type] || ('Erro de rede: ' + e.type));
   function watchIce(conn, label) {
-    const tryHook = () => { const pc = conn.peerConnection; if (!pc) return setTimeout(tryHook, 300); pc.addEventListener('iceconnectionstatechange', () => { const st = pc.iceConnectionState; if (st === 'failed') setStatus('A rede bloqueou a conexão direta e o relé falhou. Tente outra rede (ex.: 4G) ou outro navegador.'); else if (st === 'checking') setStatus(label + ' (negociando rota...)'); else if (st === 'connected' || st === 'completed') setStatus('Conectado (sala ' + (N.code || '') + ').'); }); };
+    const tryHook = () => { const pc = conn.peerConnection; if (!pc) return setTimeout(tryHook, 300); pc.addEventListener('iceconnectionstatechange', () => { const st = pc.iceConnectionState; if (st === 'failed') setStatus('A rede bloqueou a conexão direta e não há relé (TURN). Clique em "Testar rede" e configure um TURN próprio (grátis em metered.ca ou expressturn.com), ou tente outra rede (ex.: 4G).'); else if (st === 'checking') setStatus(label + ' (negociando rota...)'); else if (st === 'connected' || st === 'completed') setStatus('Conectado (sala ' + (N.code || '') + ').'); }); };
     tryHook();
   }
   function hostCreate() {
     if (typeof Peer === 'undefined') return setStatus('Sem biblioteca de rede (offline?).');
     leave(true); N.host = true; const attempt = n => {
-      const code = code5(), peer = new Peer('kharnov-' + code, { config: ICE, debug: 1 }); N.peer = peer; setStatus('Criando sala...');
+      const code = code5(), peer = new Peer('kharnov-' + code, { config: mkIce(), debug: 1 }); N.peer = peer; setStatus('Criando sala...');
       peer.on('open', () => { N.code = code; N.me = peer.id; setStatus('Sala ' + code); K.netNext = { host: true, T: null, peers: [] }; K.startGame(document.getElementById('net-map').value, false); });
       peer.on('connection', conn => { watchIce(conn, 'Jogador entrando'); conn.on('open', () => { }); mkConn(conn); });
       peer.on('call', onCall);
@@ -118,7 +125,7 @@
     if (typeof Peer === 'undefined') return setStatus('Sem biblioteca de rede (offline?).');
     code = (code || '').trim().toUpperCase(); if (code.length < 4) return setStatus('Digite o código da sala.');
     leave(true); N.host = false; N.code = code; setStatus('Conectando ao servidor...');
-    const peer = new Peer(undefined, { config: ICE, debug: 1 }); N.peer = peer; peer.on('call', onCall);
+    const peer = new Peer(undefined, { config: mkIce(), debug: 1 }); N.peer = peer; peer.on('call', onCall);
     peer.on('open', id => {
       N.me = id; setStatus('Procurando a sala ' + code + '...'); const conn = peer.connect('kharnov-' + code, { reliable: true }); N.hostConn = conn; let ok = false; watchIce(conn, 'Conectando');
       const to = setTimeout(() => { if (!ok) { setStatus('Sem resposta do anfitrião (30 s). Pode ser rede restritiva. Peça para recriar a sala ou tente outra rede.'); } }, 30000);
@@ -233,11 +240,13 @@
     K.UI.menu = function (paused) {
       bm.apply(K.UI, arguments); const m = document.querySelector('#ui .menu'); if (!m) return;
       const box = document.createElement('div'); box.className = 'onl';
-      box.innerHTML = '🌐 <b>ONLINE</b> Nome <input id="net-name" size="10" maxlength="14" value="' + esc(N.name) + '"> Mapa <select id="net-map">' + Object.keys(K.MAPS).map(id => '<option value="' + id + '">' + K.MAPS[id].name + '</option>').join('') + '</select> <button class="btn" id="net-host">Criar sala</button> · Código <input id="net-code" size="6" maxlength="6" style="text-transform:uppercase"> <button class="btn" id="net-join">Entrar</button><small id="net-status">' + esc(N.status || 'Sem servidor próprio: conexão direta entre jogadores (PeerJS). Até 8 jogadores, com chat e voz por proximidade.') + '</small>';
+      box.innerHTML = '🌐 <b>ONLINE</b> Nome <input id="net-name" size="10" maxlength="14" value="' + esc(N.name) + '"> Mapa <select id="net-map">' + Object.keys(K.MAPS).map(id => '<option value="' + id + '">' + K.MAPS[id].name + '</option>').join('') + '</select> <button class="btn" id="net-host">Criar sala</button> · Código <input id="net-code" size="6" maxlength="6" style="text-transform:uppercase"> <button class="btn" id="net-join">Entrar</button> <button class="btn" id="net-test">Testar rede</button> <input id="net-turn" size="34" placeholder="TURN opcional: turn:host:443|usuario|senha" value="' + esc((localStorage.getItem('kz_turn') || '')) + '"><small id="net-status">' + esc(N.status || 'Sem servidor próprio: conexão direta entre jogadores (PeerJS). Até 8 jogadores, com chat e voz por proximidade.') + '</small>';
       const help = m.querySelector('.help2'); m.insertBefore(box, help || null);
+      box.querySelector('#net-test').onclick = () => { try { localStorage.setItem('kz_turn', box.querySelector('#net-turn').value.trim()); } catch (e) { } setStatus('Testando...'); netTest(setStatus); };
+      box.querySelector('#net-turn').onchange = e => { try { localStorage.setItem('kz_turn', e.target.value.trim()); } catch (x) { } };
       const nm = () => { N.name = (box.querySelector('#net-name').value || 'Sobrevivente').trim().slice(0, 14); };
-      box.querySelector('#net-host').onclick = () => { nm(); hostCreate(); };
-      box.querySelector('#net-join').onclick = () => { nm(); guestJoin(box.querySelector('#net-code').value); };
+      box.querySelector('#net-host').onclick = () => { nm(); try { localStorage.setItem('kz_turn', box.querySelector('#net-turn').value.trim()); } catch (e) { } hostCreate(); };
+      box.querySelector('#net-join').onclick = () => { nm(); try { localStorage.setItem('kz_turn', box.querySelector('#net-turn').value.trim()); } catch (e) { } guestJoin(box.querySelector('#net-code').value); };
       const u = new URLSearchParams(location.search).get('sala'); if (u) box.querySelector('#net-code').value = u.toUpperCase();
     };
   });

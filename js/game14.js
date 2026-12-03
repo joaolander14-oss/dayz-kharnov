@@ -21,6 +21,7 @@
     mail: { n: 'Furgão do correio', sp: 7.5, acc: 4.2, turn: 1.6, hp: 140, fuel: 1.4, mass: 1.6, L: 1.1, W: .4, w: .4, b: [[-1.1, 1.1, .4, 3, 14, '#2a4a8a'], [.7, 1.1, .38, 9, 13, 'G'], [-1.05, .6, .41, 7, 9, '#e8e0c0']] },
     log: { n: 'Caminhão de toras', sp: 6.8, acc: 3.2, turn: 1.15, hp: 230, fuel: 2.5, mass: 3, L: 1.9, W: .45, w: .45, b: [[.9, 1.9, .42, 3, 13, 'B', 'g'], [-1.9, .85, .42, 3, 5, 'D'], [-1.7, .6, .15, 5, 10, '#6a4a2a'], [-1.7, .6, .15, 5, 12, '#5a3a1a', 'r']] },
     army: { n: 'Caminhão militar', sp: 7.5, acc: 4, turn: 1.3, hp: 280, fuel: 2.2, mass: 3.4, L: 1.7, W: .44, w: .44, b: [[.6, 1.7, .42, 3, 12, '#4f5a3a', 'g'], [-1.7, .55, .44, 4, 17, '#5a6644'], [-1.7, .55, .44, 17, 18, '#3f4a2a']] },
+    moto: { n: 'Moto Ridgeback', moto: 1, sp: 13, acc: 8.5, turn: 3.0, hp: 45, fuel: .6, mass: .5, L: .7, W: .2, w: .03, b: [[-.7, .7, .08, 4, 7, 'D'], [-.2, .35, .16, 7, 12, 'B'], [-.65, -.2, .14, 7, 10, 'D'], [.4, .6, .22, 12, 13.5, 'D'], [.4, .5, .12, 7, 12, 'A'], [.55, .68, .1, 4, 9, '#c0c4c8']] },
     jeep: { n: 'Jipe militar', sp: 10, acc: 6.5, turn: 2.0, hp: 170, fuel: 1.6, mass: 1.5, L: .85, W: .4, w: .4, b: [[-.85, .85, .4, 3, 8, '#4f5a3a'], [.2, .5, .36, 8, 11, 'G'], [-.85, -.2, .38, 8, 10, '#4f5a3a']] }
   };
   K.VT_ORDER = Object.keys(V);
@@ -41,31 +42,53 @@
     let p = P(dx0, dy1, z1); ctx.moveTo(p[0], p[1]); p = P(dx1, dy1, z1); ctx.lineTo(p[0], p[1]); p = P(dx1, dy0, z1); ctx.lineTo(p[0], p[1]); ctx.stroke();
     ctx.beginPath(); p = P(dx1, dy1, z0); ctx.moveTo(p[0], p[1]); p = P(dx1, dy1, z1); ctx.lineTo(p[0], p[1]); ctx.stroke();
   }
-  K.vehSprite = function (c, dir) {
-    if (!c) return null; const vt = c.vt || 'sedan', col = c.col | 0, key = vt + col + '_' + dir; if (cache[key]) return cache[key];
-    const T = V[vt] || V.sedan, cv = document.createElement('canvas'); cv.width = 150; cv.height = 110; const ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = false;
-    const ox = 75, oy = 76, body = T.fixed || COLS[col % COLS.length];
+  // prisma orientado (qualquer ângulo): c = 4 cantos [dx,dy] em volta do retângulo
+  function drawPrism(ctx, ox, oy, co, z0, z1, col, glass) {
+    const P = (q, z) => { const p = px(q[0], q[1], z); return [ox + p[0], oy + p[1]]; };
+    const poly = (pts, c) => { ctx.fillStyle = c; ctx.beginPath(); pts.forEach((p, k) => k ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fill(); };
+    const cx = (co[0][0] + co[1][0] + co[2][0] + co[3][0]) / 4, cy = (co[0][1] + co[1][1] + co[2][1] + co[3][1]) / 4;
+    const gc = '#2a3a4a', sides = [];
+    for (let i = 0; i < 4; i++) {
+      const a = co[i], b = co[(i + 1) & 3]; let nx = b[1] - a[1], ny = -(b[0] - a[0]); const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l;
+      if (nx * (cx - a[0]) + ny * (cy - a[1]) > 0) { nx = -nx; ny = -ny; }
+      if (nx + ny > .02) sides.push({ a, b, nx, ny });
+    }
+    for (const f of sides) {
+      const sh = .635 + .085 * (f.ny - f.nx), c = glass ? K.shade(gc, sh * 1.1) : K.shade(col, sh);
+      poly([P(f.a, z0), P(f.b, z0), P(f.b, z1), P(f.a, z1)], c);
+    }
+    poly([P(co[0], z1), P(co[1], z1), P(co[2], z1), P(co[3], z1)], K.shade(col, 1.1));
+    ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = 1;
+    for (const f of sides) { ctx.beginPath(); let p = P(f.a, z1); ctx.moveTo(p[0], p[1]); p = P(f.b, z1); ctx.lineTo(p[0], p[1]); ctx.stroke(); }
+  }
+  K.vehSpriteA = function (c, ang, rider) {
+    if (!c) return null; const vt = c.vt || 'sedan', col = c.col | 0, st = ((Math.round(ang / (Math.PI / 8)) % 16) + 16) % 16, key = vt + col + '_' + st + (rider ? 'r' : '');
+    if (cache[key]) return cache[key];
+    const T = V[vt] || V.sedan, cv = document.createElement('canvas'); cv.width = 170; cv.height = 130; const ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = false;
+    const ox = 85, oy = 92, body = T.fixed || COLS[col % COLS.length], a = st * Math.PI / 8, ca = Math.cos(a), sa = Math.sin(a);
     const cc = k => k === 'B' ? body : k === 'A' ? K.shade(body, .6) : k === 'D' ? '#23272b' : k === 'W' ? '#dcdad0' : k === 'G' ? '#3a4a5a' : k;
-    // box local -> dx/dy
-    const map = (u0, u1, w, z0, z1, k, f) => {
-      const a = dir === 0 ? [u0, u1, -w, w] : [-w, w, u0, u1];
-      return { dx0: a[0], dx1: a[1], dy0: a[2], dy1: a[3], z0, z1, k, f, s: (a[0] + a[1] + a[2] + a[3]) };
-    };
-    // sombra
-    const L = T.L, W = T.W, sh = [px(-L - .1, -W - .05, 0), px(L + .1, -W - .05, 0), px(L + .1, W + .05, 0), px(-L - .1, W + .05, 0)].map(p => p);
+    const R = (u, w) => [u * ca - w * sa, u * sa + w * ca];
+    const rect = (u0, u1, w0, w1) => [R(u0, w0), R(u1, w0), R(u1, w1), R(u0, w1)];
+    const mk = (u0, u1, w0, w1, z0, z1, k, f) => ({ co: rect(u0, u1, w0, w1), u0, u1, w0, w1, z0, z1, k, f, s: (u0 + u1) / 2 * (ca + sa) + (w0 + w1) / 2 * (ca - sa) });
+    const L = T.L, W = T.W;
     ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath();
-    const a = dir === 0 ? [[-L, -W], [L, -W], [L, W], [-L, W]] : [[-W, -L], [W, -L], [W, L], [-W, L]];
-    a.forEach((q, i) => { const p = px(q[0] + .15, q[1] + .15, 0); i ? ctx.lineTo(ox + p[0], oy + p[1]) : ctx.moveTo(ox + p[0], oy + p[1]); }); ctx.closePath(); ctx.fill();
-    // rodas (distância ao longo do comprimento)
-    const wheel = (u, side) => { const m = map(u - .16, u + .16, T.w + (side > 0 ? .0 : 0), 0, 4, 'D'); const wv = dir === 0 ? { dx0: u - .16, dx1: u + .16, dy0: side > 0 ? T.w - .03 : -T.w - .05, dy1: side > 0 ? T.w + .05 : -T.w + .03 } : { dx0: side > 0 ? T.w - .03 : -T.w - .05, dx1: side > 0 ? T.w + .05 : -T.w + .03, dy0: u - .16, dy1: u + .16 }; return Object.assign({}, m, wv, { k: '#15181c' }); };
-    const wu = [-L * .62, L * .6]; if (L > 1.4) wu.push(-L * .15, L * .02);
-    const far = wu.map(u => wheel(u, -1)), near = wu.map(u => wheel(u, 1));
-    for (const b of far) drawBox(ctx, ox, oy, b.dx0, b.dx1, b.dy0, b.dy1, 0, 4, b.k);
-    const parts = T.b.map(q => map(q[0], q[1], q[2], q[3], q[4], q[5], q[6])).sort((p, q) => p.s - q.s || p.z0 - q.z0);
-    for (const b of parts) drawBox(ctx, ox, oy, b.dx0, b.dx1, b.dy0, b.dy1, b.z0, b.z1, cc(b.k), b.k === 'G' || b.f === 'g');
-    for (const b of near) drawBox(ctx, ox, oy, b.dx0, b.dx1, b.dy0, b.dy1, 0, 4, b.k);
+    rect(-L, L, -W, W).forEach((q, i) => { const p = px(q[0] + .15, q[1] + .15, 0); i ? ctx.lineTo(ox + p[0], oy + p[1]) : ctx.moveTo(ox + p[0], oy + p[1]); }); ctx.closePath(); ctx.fill();
+    const wt = T.moto ? .05 : .08, wu = T.moto ? [-L * .62, L * .62] : [-L * .62, L * .6]; if (L > 1.4) wu.push(-L * .15, L * .02);
+    const wh = (u, side) => mk(u - .16, u + .16, side > 0 ? T.w - .03 : -T.w - wt + .03, side > 0 ? T.w + wt : -T.w + .03, 0, 4, '#15181c');
+    const far = [], near = []; for (const u of wu) { if (T.moto) { near.push(mk(u - .22, u + .22, -.06, .06, 0, 7, '#15181c')); } else { far.push(wh(u, -1)); near.push(wh(u, 1)); } }
+    const parts = T.b.map(q => mk(q[0], q[1], -q[2], q[2], q[3], q[4], q[5], q[6]));
+    // luzes
+    if (!T.moto) { for (const sd of [-1, 1]) { parts.push(mk(L - .02, L + .04, sd * W * .6 - .05, sd * W * .6 + .05, 3, 5, '#f4e8a8')); parts.push(mk(-L - .04, -L + .02, sd * W * .6 - .05, sd * W * .6 + .05, 3, 5, '#a02020')); } }
+    if (rider) { parts.push(mk(-.3, .15, -.14, .14, 10, 19, '#3a4a5a')); parts.push(mk(-.12, .12, -.1, .1, 19, 24, '#c8a080')); parts.push(mk(-.14, .14, -.12, .12, 23, 26, '#2a2a30')); }
+    const ov = (p, q) => Math.min(p.u1, q.u1) - Math.max(p.u0, q.u0) > .01 && Math.min(p.w1, q.w1) - Math.max(p.w0, q.w0) > .01;
+    parts.sort((p, q) => p.s - q.s || p.z0 - q.z0);
+    for (let it = 0; it < parts.length * 2; it++) { let ch = false; for (let i = 0; i < parts.length - 1; i++) { const p = parts[i], q = parts[i + 1]; if (ov(p, q) && p.z0 > q.z0) { parts[i] = q; parts[i + 1] = p; ch = true; } } if (!ch) break; }
+    for (const b of far) drawPrism(ctx, ox, oy, b.co, b.z0, b.z1, b.k);
+    for (const b of parts) drawPrism(ctx, ox, oy, b.co, b.z0, b.z1, cc(b.k), b.k === 'G' || b.f === 'g');
+    for (const b of near) drawPrism(ctx, ox, oy, b.co, b.z0, b.z1, b.k);
     cv.ax = ox; cv.ay = oy; return cache[key] = cv;
   };
+  K.vehSprite = function (c, dir) { return c ? K.vehSpriteA(c, c.ang != null ? c.ang : (dir ? Math.PI / 2 : 0)) : null; };
 
   // ---------- atribuição de tipos ----------
   function pickType(c, W) {
@@ -78,7 +101,7 @@
     if (/bombeiro/.test(nm)) return r < .5 ? 'fire' : 'police';
     if (ty === 'airport') return r < .3 ? 'van' : r < .5 ? 'box' : r < .7 ? 'mail' : 'sedan';
     // distribuição geral
-    const tbl = [['sedan', .24], ['wagon', .1], ['sport', .06], ['pickup', .12], ['suv', .08], ['van', .09], ['taxi', .05], ['box', .06], ['mail', .03], ['bus', .05], ['log', .03], ['ambulance', .02], ['police', .03], ['fire', .01], ['army', .01], ['jeep', .02]];
+    const tbl = [['sedan', .24], ['wagon', .1], ['sport', .06], ['pickup', .12], ['suv', .08], ['van', .09], ['taxi', .05], ['box', .06], ['mail', .03], ['bus', .05], ['log', .03], ['ambulance', .02], ['police', .03], ['fire', .01], ['army', .01], ['jeep', .02], ['moto', .06]];
     let s = 0; for (const [k, p] of tbl) { s += p; if (r2 * 1.0 <= s) return k; } return 'sedan';
   }
   const bStart = G.start;
