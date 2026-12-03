@@ -178,7 +178,7 @@
     const P = G.P;
     if (code === 'Space' && G.running && P.alive && !P.drive && !K.UI.blocking()) {
       const W = G.W, a = P.moving ? P.face : P.aim, c = Math.cos(a), s = Math.sin(a), fx = Math.floor(P.x + c * .9), fy = Math.floor(P.y + s * .9), o = W.obj[fy * W.N + fx], lx = Math.floor(P.x + c * 2), ly = Math.floor(P.y + s * 2);
-      if ([O.FENCE, O.LOW, O.SAND].indexOf(o) >= 0 && !W.solid(lx, ly) && P.sta > 15) { P.x = lx + .5; P.y = ly + .5; P.sta -= 15; G.noise(P.x, P.y, 10, 'vault'); K.Audio.swish(); } return;
+      if ([O.FENCE, O.LOW, O.SAND, 36, 37].indexOf(o) >= 0 && !W.solid(lx, ly) && P.sta > 15) { P.x = lx + .5; P.y = ly + .5; P.sta -= 15; G.noise(P.x, P.y, 10, 'vault'); K.Audio.swish(); } return;
     }
     baseKey(code);
   };

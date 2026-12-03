@@ -137,9 +137,9 @@
       const w = G.weapon(), wd = w && K.ITEMS[w.id];
       const as = Math.atan2((Math.cos(P.aim) + Math.sin(P.aim)) / 2, Math.cos(P.aim) - Math.sin(P.aim));
       const swp = P.swing > 0 ? 1 - P.swing / (P.swingMax || .22) : -1, swA = swp >= 0 ? as + (swp - .5) * 2.4 : as, lunge = swp >= 0 ? Math.sin(swp * Math.PI) * (P.swingHeavy ? 5 : 3) : 0, lux = Math.cos(as) * lunge, luy = Math.sin(as) * lunge * .6;
-      const aim = wd && wd.cat === 'gun' ? { sx: Math.cos(as), sy: Math.sin(as), len: wd.type === 'pis' ? 5 : wd.type === 'spec' ? 8 : 10, col: '#6a6a72' } : wd && wd.cat === 'melee' ? { sx: Math.cos(swA), sy: Math.sin(swA), len: swp >= 0 ? 10 : 5, col: '#e0e4e8' } : null;
+      const aim = wd && wd.cat === 'gun' ? { k: 'gun', sx: Math.cos(as), sy: Math.sin(as), len: wd.type === 'pis' ? 5 : wd.type === 'spec' ? 8 : 10, col: '#6a6a72', wid: w.id, nm: wd.name, ic: wd.col } : wd && wd.cat === 'melee' ? { k: 'mel', sx: Math.cos(swA), sy: Math.sin(swA), len: swp >= 0 ? 10 : 5, col: '#e0e4e8', swp, wid: w.id, nm: wd.name, ic: wd.col } : null; const hd = P.eq && P.eq.hands && K.ITEMS[P.eq.hands.id];
       const look = G.look(P, false);
-      E.push({ k: pd, s: P.x + P.y + .001, f: () => { S.person(ctx, psx + lux, psy + luy, Object.assign({}, look, { dir, frame: Math.floor(P.frame), moving: P.moving, stance: P.stance, aim, dead: false })); if (swp >= 0) { const bx_ = psx + lux, by_ = psy + luy - 12, rr_ = P.swingHeavy ? 17 : 13; ctx.strokeStyle = 'rgba(255,255,255,' + (.85 - swp * .5) + ')'; ctx.lineWidth = P.swingHeavy ? 3 : 2; ctx.beginPath(); ctx.ellipse(bx_, by_, rr_, rr_ * .6, 0, as - 1.2, as - 1.2 + 2.4 * Math.min(1, swp * 1.4)); ctx.stroke(); ctx.lineWidth = 1; } } });
+      E.push({ k: pd, s: P.x + P.y + .001, f: () => { S.person(ctx, psx + lux, psy + luy, Object.assign({}, look, { dir, frame: Math.floor(P.frame), moving: P.moving, stance: P.stance, aim, held: !aim && hd ? { col: hd.col || '#9a9a8a', nm: hd.name } : null, dead: false })); if (swp >= 0) { const bx_ = psx + lux, by_ = psy + luy - 12, rr_ = P.swingHeavy ? 17 : 13; ctx.strokeStyle = 'rgba(255,255,255,' + (.85 - swp * .5) + ')'; ctx.lineWidth = P.swingHeavy ? 3 : 2; ctx.beginPath(); ctx.ellipse(bx_, by_, rr_, rr_ * .6, 0, as - 1.2, as - 1.2 + 2.4 * Math.min(1, swp * 1.4)); ctx.stroke(); ctx.lineWidth = 1; } } });
     }
     E.sort((a, b) => a.k - b.k || a.s - b.s);
     let ei = 0;
@@ -159,11 +159,11 @@
             case O.PINE: sp = objs.pine[W.aux[i] & 3]; break; case O.BIRCH: sp = objs.birch[W.aux[i] & 3]; break; case O.PALM: sp = objs.palm[W.aux[i] & 3]; break;
             case O.BUSH: sp = objs.bush[W.aux[i] & 3]; break; case O.ROCK: sp = objs.rock[W.aux[i] & 3]; break; case O.DEAD: sp = objs.dead[W.aux[i] & 3]; break;
             case O.CACT: sp = objs.cact[W.aux[i] & 3]; break; case O.JTREE: sp = objs.jtree[W.aux[i] & 3]; break;
-            case O.WALL: case O.WIN: case O.DOORC: {
+            case O.WALL: case O.WIN: case O.DOORC: case 36: {
               let mat, H, roof, low = false;
               if (bid) { const b = W.blds[bid]; mat = b.mat; H = b.H; roof = b.roof; if (bid === inside) { H = 12; low = true; } }
               else { mat = W.mats[W.wm[i]] || { c: '#888', pat: 'plain' }; H = Math.max(8, W.wh[i] * 2); roof = K.shade(mat.c, 1.1); }
-              sp = S.block(mat, roof, o === O.WIN ? 'win' : o === O.DOORC ? 'door' : null, H, low);
+              if (o === 36) { H = 12; low = true; } sp = S.block(mat, roof, o === O.WIN || o === 36 ? 'win' : o === O.DOORC ? 'door' : null, H, low);
               const near = d > pd && d - pd <= 5 && Math.abs(u - pu) <= 2 && !low;
               if (near) ctx.globalAlpha = .38;
               ctx.drawImage(sp, sx - sp.ax, sy - sp.ay); ctx.globalAlpha = 1; sp = null; break;
@@ -174,6 +174,7 @@
             case O.PLOT: { const pl = G.plotAt(x, y); if (pl) K.drawPlot(ctx, sx, sy, pl); break; }
             case O.FENCE: { const h = W.obj[i - 1] === O.FENCE || W.obj[i + 1] === O.FENCE; sp = h ? objs.fenceX : objs.fenceY; break; }
             case O.LOW: sp = objs.lowwall; break;
+            case 37: case 38: { const fz = v => v === O.FENCE || v === 37 || v === 38; sp = K.gateSpr ? K.gateSpr(fz(W.obj[i - 1]) || fz(W.obj[i + 1]), o === 38) : objs.fenceX; break; }
             case O.PIPE: { const h = W.obj[i - 1] === O.PIPE || W.obj[i + 1] === O.PIPE; sp = h ? objs.pipeX : objs.pipeY; break; }
             case O.CONT: { const c = W.conts[W.aux[i] - 1]; sp = c && (objs.cont[c.type] || objs.cont.cab); break; }
             case O.CAR: { const c = W.conts[W.aux[i] - 1]; sp = c && (K.vehSprite ? K.vehSprite(c, c.dir) : objs.cars[c.col][c.dir]); break; }
@@ -196,6 +197,7 @@
       while (ei < E.length && E[ei].k <= d) E[ei++].f();
     }
     while (ei < E.length) E[ei++].f();
+    if (K.ixDraw) K.ixDraw(ctx, scr, t);
 
     // luzes de poste coletadas, projéteis, partículas
     ctx.lineWidth = 1;
