@@ -91,29 +91,41 @@
   };
   function spawnAll() { for (const p of N.players.values()) if (p.pid !== N.me) spawnAvatar(p); }
 
+  // STUN + TURN públicos (necessário quando os jogadores estão em redes diferentes / atrás de NAT)
+  const ICE = { iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' },
+    { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+    { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+    { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }
+  ], iceCandidatePoolSize: 4 };
+  const netErr = e => ({ 'peer-unavailable': 'Sala não encontrada. Confira o código (e se o anfitrião ainda está com a sala aberta).', 'network': 'Sem acesso ao servidor de conexão. Verifique a internet/firewall.', 'server-error': 'Servidor de conexão indisponível. Tente de novo em instantes.', 'socket-error': 'Conexão com o servidor caiu. Tente de novo.', 'socket-closed': 'Conexão com o servidor fechou. Tente de novo.', 'browser-incompatible': 'Navegador sem suporte a WebRTC.', 'webrtc': 'Falha no WebRTC (rede bloqueou).' }[e.type] || ('Erro de rede: ' + e.type));
+  function watchIce(conn, label) {
+    const tryHook = () => { const pc = conn.peerConnection; if (!pc) return setTimeout(tryHook, 300); pc.addEventListener('iceconnectionstatechange', () => { const st = pc.iceConnectionState; if (st === 'failed') setStatus('A rede bloqueou a conexão direta e o relé falhou. Tente outra rede (ex.: 4G) ou outro navegador.'); else if (st === 'checking') setStatus(label + ' (negociando rota...)'); else if (st === 'connected' || st === 'completed') setStatus('Conectado (sala ' + (N.code || '') + ').'); }); };
+    tryHook();
+  }
   function hostCreate() {
     if (typeof Peer === 'undefined') return setStatus('Sem biblioteca de rede (offline?).');
     leave(true); N.host = true; const attempt = n => {
-      const code = code5(), peer = new Peer('kharnov-' + code); N.peer = peer; setStatus('Criando sala...');
+      const code = code5(), peer = new Peer('kharnov-' + code, { config: ICE, debug: 1 }); N.peer = peer; setStatus('Criando sala...');
       peer.on('open', () => { N.code = code; N.me = peer.id; setStatus('Sala ' + code); K.netNext = { host: true, T: null, peers: [] }; K.startGame(document.getElementById('net-map').value, false); });
-      peer.on('connection', conn => { conn.on('open', () => { }); mkConn(conn); });
+      peer.on('connection', conn => { watchIce(conn, 'Jogador entrando'); conn.on('open', () => { }); mkConn(conn); });
       peer.on('call', onCall);
       peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) { } });
-      peer.on('error', e => { if (e.type === 'unavailable-id' && n < 6) { try { peer.destroy(); } catch (x) { } attempt(n + 1); return; } setStatus('Erro de rede: ' + e.type); });
+      peer.on('error', e => { if (e.type === 'unavailable-id' && n < 6) { try { peer.destroy(); } catch (x) { } attempt(n + 1); return; } setStatus(netErr(e)); });
     }; attempt(0);
   }
   function guestJoin(code) {
     if (typeof Peer === 'undefined') return setStatus('Sem biblioteca de rede (offline?).');
     code = (code || '').trim().toUpperCase(); if (code.length < 4) return setStatus('Digite o código da sala.');
-    leave(true); N.host = false; N.code = code; setStatus('Conectando...');
-    const peer = new Peer(); N.peer = peer; peer.on('call', onCall);
+    leave(true); N.host = false; N.code = code; setStatus('Conectando ao servidor...');
+    const peer = new Peer(undefined, { config: ICE, debug: 1 }); N.peer = peer; peer.on('call', onCall);
     peer.on('open', id => {
-      N.me = id; const conn = peer.connect('kharnov-' + code, { reliable: true }); N.hostConn = conn; let ok = false;
-      const to = setTimeout(() => { if (!ok) { setStatus('Sala não encontrada ou rede bloqueada.'); } }, 12000);
+      N.me = id; setStatus('Procurando a sala ' + code + '...'); const conn = peer.connect('kharnov-' + code, { reliable: true }); N.hostConn = conn; let ok = false; watchIce(conn, 'Conectando');
+      const to = setTimeout(() => { if (!ok) { setStatus('Sem resposta do anfitrião (30 s). Pode ser rede restritiva. Peça para recriar a sala ou tente outra rede.'); } }, 30000);
       conn.on('open', () => { ok = true; clearTimeout(to); conn._pid = conn.peer; N.conns.set(conn.peer, conn); N.hostPid = conn.peer; conn.send({ t: 'hello', ver: VER, name: N.name, look: previewLook() }); });
       mkConn(conn);
     });
-    peer.on('error', e => setStatus('Erro de rede: ' + e.type));
+    peer.on('error', e => setStatus(netErr(e)));
   }
   const previewLook = () => ({ skin: K.pick(rnd, K.C.skin), hair: '#2a1e18', shirt: '#e6e0d0', pants: '#3f5470', boots: '#2a1e18' });
   function leave(quiet) {
