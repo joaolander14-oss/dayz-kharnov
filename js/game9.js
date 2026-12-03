@@ -87,7 +87,7 @@
   L('smoker', 'Defumador', UT, 'plank4 sheet1', 'box', '#5a4030', 30, { a: .32, hp: 80 }); L('drying', 'Secador de carne', UT, 'stick6 rope3', 'post', '#7a5a30', 28, { hp: 40 });
   L('compost', 'Composteira', UT, 'plank4 nails4', 'box', '#5a4a2a', 12, { a: .38, hp: 60 }); L('hive', 'Colmeia', UT, 'plank3 nails3', 'box', '#d9b43a', 16, { a: .24, hp: 40 });
   L('coop', 'Galinheiro', UT, 'plank5 nails8 wire2', 'box', '#a07a45', 22, { a: .42, hp: 90 }); L('scare', 'Espantalho', UT, 'stick4 rags4', 'post', '#a89968', 34, { free: 1, hp: 25 });
-  L('sign', 'Placa', UT, 'plank1 nails1', 'post', '#a07a45', 22, { free: 1, head: '#d8c898', hp: 25 }); L('flag', 'Bandeira de base', UT, 'rags3 stick2 rope1', 'post', '#7a5a30', 44, { fn: 'flag', head: '#c04a3a', free: 1, hp: 80 });
+  L('sign', 'Placa', UT, 'plank1 nails1', 'post', '#a07a45', 22, { free: 1, head: '#d8c898', hp: 25 }); L('flag', 'Bandeira de base', UT, 'rags2 stick1', 'post', '#7a5a30', 44, { fn: 'flag', head: '#c04a3a', free: 1, hp: 80 });
   L('mailbox', 'Caixa de correio', UT, 'sheet1', 'post', '#3a5a8a', 18, { head: '#3a5a8a', hp: 30 }); L('radiot', 'Mesa de rádio', UT, 'plank3 scrap3 wire2', 'box', '#4a5a38', 14, { a: .4, hp: 70 });
   L('gen', 'Gerador (decorativo)', UT, 'scrap8 sheet2', 'box', '#d9722e', 16, { a: .36, hp: 120 }); L('solar', 'Painel solar', UT, 'glass2 scrap4 wire2', 'box', '#2a3a6a', 8, { a: .44, hp: 60 });
   L('antenna', 'Antena', UT, 'scrap6 wire3', 'post', '#8a8e94', 56, { hp: 60 });
@@ -292,15 +292,18 @@
   const fmt = d => d.cost.map(([id, n]) => { const ok = K.countItem(G.P, it => it.id === id) >= n; return '<span style="color:' + (ok ? '#a8c890' : '#c06a5a') + '">' + I[id].name + ' ×' + n + '</span>'; }).join(' · ');
   function renderMenu() {
     if (!menu) return; const list = PC.filter(p => p.cat === curCat);
-    menu.innerHTML = '<div class="bm-h">CONSTRUIR <i>(' + PC.length + ' peças · bases ' + G.bases.length + '/2 · [B] fecha)</i></div><div class="bm-t">' + K.CATS.map(c => '<button data-c="' + c + '" class="' + (c === curCat ? 'on' : '') + '">' + c + ' (' + PC.filter(p => p.cat === c).length + ')</button>').join('') + '</div><div class="bm-l">' +
+    menu.innerHTML = (G.bases.length ? '' : '<div class="bm-warn">PASSO 1: coloque a <b>Bandeira de base</b> (aba Utilidades) — ela cria sua base. Só depois dá para construir paredes, portões etc. perto dela.</div>') + '<div class="bm-h">CONSTRUIR <i>(' + PC.length + ' peças · bases ' + G.bases.length + '/2 · [B] fecha)</i></div><div class="bm-t">' + K.CATS.map(c => '<button data-c="' + c + '" class="' + (c === curCat ? 'on' : '') + '">' + c + ' (' + PC.filter(p => p.cat === c).length + ')</button>').join('') + '</div><div class="bm-l">' +
       list.map(p => '<div class="bm-i" data-i="' + p.id + '"><b>' + p.n + '</b><br><small>' + fmt(p) + '</small></div>').join('') + '</div><div class="bm-f">Clique numa peça, depois no chão (verde = pode). [X] desmonta peça próxima. Golpe forte (botão direito) com serra/machado/pé de cabra destrói peças.</div>';
     menu.querySelectorAll('.bm-t button').forEach(b => b.onclick = () => { curCat = b.dataset.c; renderMenu(); });
-    menu.querySelectorAll('.bm-i').forEach(b => b.onclick = () => { const d = PD[b.dataset.i]; toggleMenu(false); G.P.hand = G.P.hand; G.P.placing = { bp: true, d }; G.msg('Posicionando ' + d.n + '. Clique no chão (ESC cancela).', '#d8c898'); });
+    menu.querySelectorAll('.bm-i').forEach(b => b.onclick = () => { let d = PD[b.dataset.i]; if (!G.bases.length && !d.free) { d = PD.flag; G.msg('Sem base ainda: comece pela Bandeira de base.', '#d9722e'); } toggleMenu(false); G.P.hand = G.P.hand; G.P.placing = { bp: true, d }; G.msg('Posicionando ' + d.n + '. Clique no chão (ESC cancela).', '#d8c898'); });
   }
   function toggleMenu(on) {
-    menuOpen = on; if (!menu) { menu = document.createElement('div'); menu.className = 'bmenu'; document.getElementById('ui').appendChild(menu); }
+    menuOpen = on; if (on && !G.bases.length) curCat = 'Utilidades'; if (!menu) { menu = document.createElement('div'); menu.className = 'bmenu'; document.getElementById('ui').appendChild(menu); }
     menu.style.display = on ? 'block' : 'none'; if (on) renderMenu();
   }
+  (function () { const css = document.createElement('style'); css.textContent = '.buildbtn{position:absolute;left:14px;bottom:14px;background:rgba(18,14,8,.85);border:1px solid #d8c898;color:#d8c898;padding:6px 12px;font:13px monospace;cursor:pointer;z-index:5}.buildbtn:hover{background:#3a2e18}.bm-warn{background:#5a3a14;color:#f0e2b4;padding:6px 8px;margin-bottom:6px;font-size:12px}'; document.head.appendChild(css);
+    const b = document.createElement('button'); b.className = 'buildbtn'; b.textContent = '🔨 Construir (B)'; b.onclick = () => { if (G.running && G.P && G.P.alive && !G.P.drive && !(K.UI.blocking() && !menuOpen)) toggleMenu(!menuOpen); b.blur(); };
+    window.addEventListener('load', () => { document.getElementById('ui').appendChild(b); setInterval(() => { b.style.display = G.running && G.P && G.P.alive ? 'block' : 'none'; }, 500); }); })();
   window.addEventListener('load', () => { if (K.UI && K.UI.blocking) { const bb = K.UI.blocking; K.UI.blocking = () => bb() || menuOpen; } });
   G.key = function (code) {
     const P = G.P;
