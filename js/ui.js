@@ -175,7 +175,7 @@
     const tg = []; const A = (c, t) => tg.push('<span style="background:' + c + '">' + t + '</span>');
     if (P.grab) A('#6a1a1a', 'Agarrado! (E/Espaço)'); if (P.floor) A('#3a3a5a', 'Andar ' + (P.floor + 1)); if (P.bleed) A('#8a1a14', 'Sangrando' + (P.bleed > 1 ? ' ×' + P.bleed : '')); if (P.fract) A('#7a5a2a', 'Perna quebrada'); if (P.pain > 4) A('#7a3a2a', 'Dor'); if (P.cold > 5) A('#3a5a7a', 'Resfriado');
     if (P.infect > 5) A('#5a6a2a', 'Infecção'); if (P.cholera > 5) A('#4a6a30', 'Cólera'); if (P.salm > 5) A('#5a6a30', 'Salmonela'); if (P.poison > 5) A('#4a5a20', 'Veneno');
-    if (P.wet > 40) A('#3a6a7a', 'Molhado'); if (P.faint > 0) A('#222', 'Desmaiado'); if (P.rad > 10) A('#8a8a10', 'Radiação'); if (P.temp < 35) A('#2a5a8a', 'Hipotermia'); if (P.temp > 38.5) A('#aa4a1a', 'Febre');
+    if (P.swim) A('#2a6a9a', 'Nadando'); if (P.fat > 70) A('#4a4a6a', P.fat > 90 ? 'Exausto' : 'Cansado'); if (P.pan > 45) A('#7a2a4a', P.pan > 80 ? 'PÂNICO' : 'Nervoso'); if (P.od > 2) A('#6a2a6a', 'Dopado'); if (P.wet > 40) A('#3a6a7a', 'Molhado'); if (P.faint > 0) A('#222', 'Desmaiado'); if (P.rad > 10) A('#8a8a10', 'Radiação'); if (P.temp < 35) A('#2a5a8a', 'Hipotermia'); if (P.temp > 38.5) A('#aa4a1a', 'Febre');
     const th = tg.join(''); if (th !== tagEl._h) { tagEl.innerHTML = th; tagEl._h = th; }
     // barra de ação
     if (P.act) { progEl.style.display = 'block'; progEl.firstChild.style.width = P.act.t / P.act.dur * 100 + '%'; progEl.lastChild.textContent = P.act.label; } else progEl.style.display = 'none';

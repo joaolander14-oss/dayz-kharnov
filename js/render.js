@@ -130,7 +130,7 @@
     for (const f of G.fires) { const [sx, sy] = scr(f.x, f.y); if (view(sx, sy)) E.push({ k: Math.floor(f.x) + Math.floor(f.y), s: f.x + f.y, f: () => flame(ctx, sx, sy, f, t) }); }
     for (const p of G.projs) if (p.gren) { const [sx, sy] = scr(p.x, p.y); E.push({ k: Math.floor(p.x) + Math.floor(p.y), s: p.x + p.y, f: () => { ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.fillRect(sx - 2, sy, 4, 1); ctx.fillStyle = p.kind === 'molo' ? '#9ac0a0' : p.kind === 'smoke' ? '#aaa' : p.kind === 'flare' ? '#d9722e' : '#4a5230'; ctx.fillRect(sx - 2, sy - p.z - 3, 4, 4); } }); }
     if (G.trader) { const t = G.trader, [tx_, ty_] = scr(t.x, t.y); if (view(tx_, ty_)) E.push({ k: Math.floor(t.x) + Math.floor(t.y), s: t.x + t.y, f: () => { S.person(ctx, tx_, ty_, Object.assign({ dir: 4, frame: 0, moving: false }, t.look)); ctx.fillStyle = '#d8c898'; ctx.font = '7px monospace'; ctx.textAlign = 'center'; ctx.fillText('COMERCIANTE', tx_, ty_ - 36); ctx.textAlign = 'left'; } }); }
-    for (const v of G.veh) { const [sx, sy] = scr(v.x, v.y); E.push({ k: Math.floor(v.x) + Math.floor(v.y), s: v.x + v.y, f: () => { const dir = Math.abs(Math.cos(v.ang)) >= Math.abs(Math.sin(v.ang)) ? 0 : 1; const sp = S.o.cars[v.c.col][dir]; ctx.drawImage(sp, Math.round(sx - sp.ax), Math.round(sy - sp.ay)); } }); }
+    for (const v of G.veh) { const [sx, sy] = scr(v.x, v.y); E.push({ k: Math.floor(v.x) + Math.floor(v.y), s: v.x + v.y, f: () => { const dir = Math.abs(Math.cos(v.ang)) >= Math.abs(Math.sin(v.ang)) ? 0 : 1; const sp = K.vehSprite ? K.vehSprite(v.c, dir) : S.o.cars[v.c.col][dir]; ctx.drawImage(sp, Math.round(sx - sp.ax), Math.round(sy - sp.ay)); } }); }
     if (P.alive && !P.drive) {
       const sa = Math.atan2((Math.cos(P.face) + Math.sin(P.face)) / 2, Math.cos(P.face) - Math.sin(P.face));
       const dir = ((Math.round(sa / (Math.PI / 4)) % 8) + 8) % 8;
@@ -176,7 +176,7 @@
             case O.LOW: sp = objs.lowwall; break;
             case O.PIPE: { const h = W.obj[i - 1] === O.PIPE || W.obj[i + 1] === O.PIPE; sp = h ? objs.pipeX : objs.pipeY; break; }
             case O.CONT: { const c = W.conts[W.aux[i] - 1]; sp = c && (objs.cont[c.type] || objs.cont.cab); break; }
-            case O.CAR: { const c = W.conts[W.aux[i] - 1]; sp = c && objs.cars[c.col][c.dir]; break; }
+            case O.CAR: { const c = W.conts[W.aux[i] - 1]; sp = c && (K.vehSprite ? K.vehSprite(c, c.dir) : objs.cars[c.col][c.dir]); break; }
             case O.GRAVE: sp = objs.grave[W.aux[i] & 3]; break; case O.BARREL: sp = objs.barrel[W.aux[i] & 3]; break;
             case O.LAMP: sp = objs.lamp; if (night && !G.blackout) lamps.push([sx, sy - 40]); break;
             case O.SAND: sp = objs.sandbag; break; case O.CRATE: sp = objs.crate; break; case O.TENT: sp = objs.tent; break; case O.BARR: sp = objs.barr; break;

@@ -13,20 +13,20 @@
   const barrelNear = () => { const P = G.P, W = G.W, cx = Math.floor(P.x), cy = Math.floor(P.y); for (let y = cy - 3; y <= cy + 3; y++) for (let x = cx - 3; x <= cx + 3; x++) if (W.inb(x, y) && W.obj[y * W.N + x] === O.BARREL) return [x, y]; return null; };
   function hitPt(x, y) { return G.W.solid(Math.floor(x), Math.floor(y)); }
   function blocked(v, x, y) {
-    const c = Math.cos(v.ang), s = Math.sin(v.ang), L = .8, Wd = .35;
+    const c = Math.cos(v.ang), s = Math.sin(v.ang), L = (v.S ? v.S.L * (v.S.L > 1.2 ? .72 : .9) : .8), Wd = (v.S ? v.S.W * .85 : .35);
     for (const [a, b] of [[0, 0], [L, 0], [-L, 0], [L, Wd], [L, -Wd], [-L, Wd], [-L, -Wd]]) if (hitPt(x + c * a - s * b, y + s * a + c * b)) return true;
     return false;
   }
   function enter(c) {
     const P = G.P, W = G.W, i = c.y * W.N + c.x;
     if (c.fuel == null) c.fuel = rnd() < .35 ? 0 : 12 + rnd() * 50;
-    if (c.hp == null) c.hp = 50 + rnd() * 50;
+    if (c.hp == null) c.hp = (50 + rnd() * 50) * (((K.VT && K.VT[c.vt]) || { hp: 100 }).hp / 100);
     if (c.fuel <= 0) { G.msg('Sem combustível. Ache um barril e aperte G perto do carro.', '#a89968'); return; }
     if (c.batt == null) c.batt = rnd() < .45;
     if (!c.batt) { const b = K.findItem(P, q => q.id === 'battery'); if (!b) { G.msg('O carro está sem bateria. Traga uma bateria.', '#a89968'); return; } G.detachN(b.it, 1); c.batt = true; G.msg('Você instala uma bateria no carro.', '#8ac060'); }
     W.obj[i] = 0; W.aux[i] = 0;
-    const v = { x: c.x + .5, y: c.y + .5, ang: c.dir ? Math.PI / 2 : 0, v: 0, c, hp: c.hp }; G.veh.push(v); P.drive = v; P.hand = null; P.act = null; P.flash = false;
-    G.msg('Você liga o carro. W/S acelera, A/D vira, G sai.', '#d8c898'); G.noise(v.x, v.y, 30, 'engine');
+    const S0 = (K.VT && K.VT[c.vt]) || { sp: 9, acc: 6, turn: 1.9, hp: 100, fuel: 1, mass: 1, L: .8, W: .35, n: 'Carro' }; const v = { x: c.x + .5, y: c.y + .5, ang: c.dir ? Math.PI / 2 : 0, v: 0, c, hp: c.hp, S: S0 }; G.veh.push(v); P.drive = v; P.hand = null; P.act = null; P.flash = false;
+    G.msg('Você liga: ' + S0.n + '. W/S acelera, A/D vira, Espaço freia, G sai.', '#d8c898'); G.noise(v.x, v.y, 30, 'engine');
   }
   function leave(v, silent) {
     const P = G.P, W = G.W; P.drive = null; v.v = 0; v.c.hp = v.hp; const i = Math.floor(v.y) * W.N + Math.floor(v.x);
@@ -57,17 +57,17 @@
     const W = G.W, k = inp.keys;
     if (!P.alive) { leave(v, true); baseUpdate(dt); return; }
     const gas = (k.KeyW ? 1 : 0) - (k.KeyS ? 1 : 0), st = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0), br = k.Space;
-    const c = v.c; c.fuel = Math.max(0, c.fuel - dt * (.18 + Math.abs(v.v) * .02));
+    const c = v.c; const S1 = v.S || { sp: 9, acc: 6, turn: 1.9, mass: 1, fuel: 1 }; c.fuel = Math.max(0, c.fuel - dt * (.18 + Math.abs(v.v) * .02) * S1.fuel);
     if (c.fuel <= 0) { if (!v.dry) { G.msg('O carro ficou sem combustível!', '#c04a3a'); v.dry = true; } } else v.dry = false;
     const acc = c.fuel > 0 ? (gas > 0 ? 6 : gas < 0 ? (v.v > .5 ? 10 : 4) : 0) * (gas < 0 && v.v <= .5 ? -1 : 1) : 0;
-    if (gas > 0 || (gas < 0 && v.v <= .5)) v.v += (gas > 0 ? 6 : -4) * dt * (c.fuel > 0 ? 1 : 0); else if (gas < 0) v.v -= 10 * dt;
+    if (gas > 0 || (gas < 0 && v.v <= .5)) v.v += (gas > 0 ? S1.acc : -4) * dt * (c.fuel > 0 ? 1 : 0); else if (gas < 0) v.v -= 10 * dt;
     v.v -= Math.sign(v.v) * Math.min(Math.abs(v.v), (br ? 12 : 1.6) * dt);
-    v.v = Math.max(-3, Math.min(9, v.v));
-    v.ang += st * Math.min(1, Math.abs(v.v) / 3) * 1.9 * dt * Math.sign(v.v || 1);
+    v.v = Math.max(-3, Math.min(S1.sp, v.v));
+    v.ang += st * Math.min(1, Math.abs(v.v) / 3) * S1.turn * dt * Math.sign(v.v || 1);
     const nx = v.x + Math.cos(v.ang) * v.v * dt, ny = v.y + Math.sin(v.ang) * v.v * dt;
-    if (!blocked(v, nx, ny)) { v.x = nx; v.y = ny; }
-    else { const sp = Math.abs(v.v); if (sp > 2.5) { G.hurtP(sp * 2.2, 'Acidente de carro', { bleedCh: .3 }); G.shake = 8; v.hp -= sp * 3; G.noise(v.x, v.y, 40, 'crash'); K.Audio.boom(30); } v.v *= -.25; }
-    for (const z of G.zs) { if (z.dead) continue; if (Math.hypot(z.x - v.x, z.y - v.y) < .95 && Math.abs(v.v) > 1.5) { z.hp -= Math.abs(v.v) * 22; G.fxBlood(z.x, z.y, v.ang, 8); K.Audio.zhit(); z.state = 'alert'; if (z.hp <= 0) G.killZ(z); else { z.x += Math.cos(v.ang) * .6; z.y += Math.sin(v.ang) * .6; } v.v *= .94; } }
+    if (!blocked(v, nx, ny) || (v.free = blocked(v, v.x, v.y))) { v.x = nx; v.y = ny; }
+    else { const sp = Math.abs(v.v); if (sp > 2.5) { G.hurtP(sp * 2.2 / Math.sqrt(S1.mass), 'Acidente de carro', { bleedCh: .3 }); G.shake = 8; v.hp -= sp * 3; G.noise(v.x, v.y, 40, 'crash'); K.Audio.boom(30); } v.v *= -.25; }
+    for (const z of G.zs) { if (z.dead) continue; if (Math.hypot(z.x - v.x, z.y - v.y) < .95 && Math.abs(v.v) > 1.5) { z.hp -= Math.abs(v.v) * 22 * S1.mass; G.fxBlood(z.x, z.y, v.ang, 8); K.Audio.zhit(); z.state = 'alert'; if (z.hp <= 0) G.killZ(z); else { z.x += Math.cos(v.ang) * .6; z.y += Math.sin(v.ang) * .6; } v.v *= (1 - .06 / S1.mass); } }
     for (const a of G.an) if (!a.dead && Math.hypot(a.x - v.x, a.y - v.y) < .9 && Math.abs(v.v) > 1.5) G.killA(a);
     v.nt = (v.nt || 0) - dt; if (v.nt <= 0 && c.fuel > 0) { v.nt = .6; G.noise(v.x, v.y, 18 + Math.abs(v.v) * 4, 'engine'); }
     if (v.hp <= 0) { G.explode(v.x, v.y, 4, 120, 'Carro explodiu'); G.fires.push({ x: v.x, y: v.y, fuel: 120, molo: true }); leave(v, true); P.drive = null; if (P.alive) G.die('Carro explodiu'); return; }

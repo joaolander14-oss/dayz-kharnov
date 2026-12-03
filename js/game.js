@@ -174,14 +174,14 @@
     const il = Math.hypot(ix, iy); P.moving = il > 0;
     const wantRun = (k.ShiftLeft || k.ShiftRight) && P.stance === 0 && P.moving && !P.ads;
     if (P.sta <= 0) P.exhaust = true; if (P.sta > 25) P.exhaust = false;
-    P.running = wantRun && !P.exhaust;
+    P.running = wantRun && !P.exhaust && !P.swim;
     const wt = K.invWeight(P); P.carry = wt;
     let sp = P.stance === 2 ? .7 : P.stance === 1 ? 1.5 : (P.running ? 4.4 : 2.5);
     if (P.ads) sp *= .6;
     sp *= Math.max(.55, 1 - Math.max(0, wt - 18) * .012);
     if (P.fract) sp *= P.pain > 5 ? .65 : .45;
     if (P.temp < 33) sp *= .8;
-    const ti2 = W.ter[ti]; if (ti2 === T.SHAL) sp *= .65; else if (ti2 === T.MUD || ti2 === T.SNOW) sp *= .92;
+    const ti2 = W.ter[ti]; if (P.swim) sp *= .5 + (K.lv ? K.lv('swim') * .03 : 0); else if (ti2 === T.SHAL) sp *= .65; else if (ti2 === T.MUD || ti2 === T.SNOW) sp *= .92;
     if (P.act && P.moving && !P.act.moveOk) { G.msg('Ação cancelada.', '#a89968'); P.act = null; }
     if (P.moving) {
       const dx = ix / il * sp * dt, dy = iy / il * sp * dt;
@@ -513,7 +513,7 @@
     s *= 1 + d.rec * .04; s += P.recoil * .02;
     if (P.moving) s *= P.running ? 2.3 : 1.5; if (P.stance === 1) s *= .7; if (P.stance === 2) s *= .5;
     if (P.ads) { const op = w.att && w.att.optic ? def(w.att.optic).ads : .6; s *= op; if (w.att && w.att.bipod && P.stance === 2) s *= .6; }
-    s *= 1 + P.pain * .06; s *= 1 + (1 - w.cond) * .5; if (P.temp < 34) s *= 1.4;
+    s *= 1 + P.pain * .06; if (K.skAim) s *= K.skAim(); s *= 1 + (1 - w.cond) * .5; if (P.temp < 34) s *= 1.4;
     return s;
   }
   G.spread = function () { const w = G.weapon(); if (!w || def(w.id).cat !== 'gun') return .02; return spreadOf(w); };

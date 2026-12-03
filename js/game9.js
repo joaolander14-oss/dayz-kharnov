@@ -181,8 +181,37 @@
   const bDoPlace = G.doPlace;
   G.doPlace = function () {
     const P = G.P; if (!P.placing || !P.placing.bp) return bDoPlace.apply(G, arguments); if (P.act) return;
-    const m = G.mouseWorld(); place(P.placing.d, Math.floor(m.x), Math.floor(m.y));
+    const m = G.mouseWorld(), tx = Math.floor(m.x), ty = Math.floor(m.y), d = P.placing.d, k = K.inp.keys;
+    if (k.ShiftLeft || k.ShiftRight) { // Shift+clique: marca um canto; Shift+clique no outro canto preenche o retângulo/linha
+      if (!mb.anchor) { mb.anchor = [tx, ty]; G.msg('Canto marcado. Shift+clique no canto oposto para preencher (linha ou área).', '#d8c898'); return; }
+      const [ax, ay] = mb.anchor; mb.anchor = null; const x0 = Math.min(ax, tx), x1 = Math.max(ax, tx), y0 = Math.min(ay, ty), y1 = Math.max(ay, ty);
+      if ((x1 - x0 + 1) * (y1 - y0 + 1) > 400) { G.msg('Área grande demais (máx. 400 peças).', '#c04a3a'); return; }
+      mb.q.length = 0; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) mb.q.push([x, y]); mb.d = d; mb.t = 0; mb.n = mb.q.length;
+      G.msg('Construindo ' + mb.q.length + ' peças em sequência (ESC cancela). Chegue perto para continuar.', '#d8c898'); return;
+    }
+    mb.d = d; mb.last = tx + ',' + ty; place(d, tx, ty);
   };
+  // construção em série: arrastar o mouse pinta peças; fila processa uma por vez
+  const mb = { q: [], d: null, last: null, anchor: null, t: 0, n: 0, paint: false };
+  K.mbuild = mb;
+  function pump(dt) {
+    const P = G.P; if (!P || !P.alive) return;
+    if (!P.placing && !mb.q.length) { mb.anchor = null; }
+    if (P.placing && P.placing.bp && K.inp.down[0]) { mb.paint = true; mb.d = P.placing.d; } if (!K.inp.down[0]) mb.paint = false;
+    if (mb.paint && K.inp.down[0] && !(K.inp.keys.ShiftLeft || K.inp.keys.ShiftRight)) {
+      const m = G.mouseWorld(), key = Math.floor(m.x) + ',' + Math.floor(m.y);
+      if (key !== mb.last) { mb.last = key;  if (!mb.q.some(q => q[0] === Math.floor(m.x) && q[1] === Math.floor(m.y))) mb.q.push([Math.floor(m.x), Math.floor(m.y)]); }
+    } else if (!K.inp.down[0]) mb.last = null;
+    if (!mb.q.length || P.act || !mb.d) { if (!mb.q.length) mb.t = 0; return; }
+    mb.t += dt; if (mb.t > 40) { mb.q.length = 0; mb.t = 0; G.msg('Fila de construção cancelada (inatividade).', '#a89968'); return; }
+    for (let tries = mb.q.length; tries > 0; tries--) {
+      const [x, y] = mb.q.shift(), e = why(mb.d, x, y);
+      if (!e) { P.placing = { bp: true, d: mb.d }; mb.t = 0; place(mb.d, x, y); return; }
+      if (e === 'Muito longe') { mb.q.push([x, y]); continue; }
+      if (e === 'Faltam materiais') { mb.q.length = 0; G.msg('Faltam materiais — fila encerrada.', '#c04a3a'); return; }
+      // ocupado / no caminho / fora de base: pula a peça
+    }
+  }
 
   // ---------- desenho ----------
   const cache = {};
@@ -293,7 +322,7 @@
   function renderMenu() {
     if (!menu) return; const list = PC.filter(p => p.cat === curCat);
     menu.innerHTML = (G.bases.length ? '' : '<div class="bm-warn">PASSO 1: coloque a <b>Bandeira de base</b> (aba Utilidades) — ela cria sua base. Só depois dá para construir paredes, portões etc. perto dela.</div>') + '<div class="bm-h">CONSTRUIR <i>(' + PC.length + ' peças · bases ' + G.bases.length + '/2 · [B] fecha)</i></div><div class="bm-t">' + K.CATS.map(c => '<button data-c="' + c + '" class="' + (c === curCat ? 'on' : '') + '">' + c + ' (' + PC.filter(p => p.cat === c).length + ')</button>').join('') + '</div><div class="bm-l">' +
-      list.map(p => '<div class="bm-i" data-i="' + p.id + '"><b>' + p.n + '</b><br><small>' + fmt(p) + '</small></div>').join('') + '</div><div class="bm-f">Clique numa peça, depois no chão (verde = pode). [X] desmonta peça próxima. Golpe forte (botão direito) com serra/machado/pé de cabra destrói peças.</div>';
+      list.map(p => '<div class="bm-i" data-i="' + p.id + '"><b>' + p.n + '</b><br><small>' + fmt(p) + '</small></div>').join('') + '</div><div class="bm-f">Clique numa peça, depois no chão (verde = pode). [X] desmonta peça próxima. <b>Arraste</b> o mouse para pintar várias peças · <b>Shift+clique</b> em dois cantos preenche uma linha/área. Golpe forte (botão direito) com serra/machado/pé de cabra destrói peças.</div>';
     menu.querySelectorAll('.bm-t button').forEach(b => b.onclick = () => { curCat = b.dataset.c; renderMenu(); });
     menu.querySelectorAll('.bm-i').forEach(b => b.onclick = () => { let d = PD[b.dataset.i]; if (!G.bases.length && !d.free) { d = PD.flag; G.msg('Sem base ainda: comece pela Bandeira de base.', '#d9722e'); } toggleMenu(false); G.P.hand = G.P.hand; G.P.placing = { bp: true, d }; G.msg('Posicionando ' + d.n + '. Clique no chão (ESC cancela).', '#d8c898'); });
   }
@@ -308,6 +337,7 @@
   G.key = function (code) {
     const P = G.P;
     if (G.running && P && P.alive) {
+      if (code === 'Escape' && (mb.q.length || mb.anchor)) { mb.q.length = 0; mb.anchor = null; G.msg('Fila de construção cancelada.', '#a89968'); }
       if (code === 'Escape' && menuOpen) { toggleMenu(false); return; }
       if (code === 'KeyB' && !(K.UI.blocking() && !menuOpen)) { if (P.drive) return; toggleMenu(!menuOpen); return; }
       if (code === 'KeyX' && !K.UI.blocking()) {
@@ -324,7 +354,7 @@
   G.update = function (dt) {
     const P = G.P, W = G.W; if (!G.running || !P) return bUpdate(dt);
     if (P.elev) { const k = K.inp.keys; k.KeyW = k.KeyA = k.KeyS = k.KeyD = false; P.x = P.elev.x + .5; P.y = P.elev.y + .5; if (!G.bp.has(idx(P.elev.x, P.elev.y))) P.elev = null; }
-    bUpdate(dt); if (!P.alive) return;
+    bUpdate(dt); if (!P.alive) return; pump(dt);
     tick -= dt; slow -= dt;
     if (tick <= 0) {
       tick = .4;
