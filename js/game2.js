@@ -62,7 +62,7 @@
       const sp = spoiled(it);
       P.food = Math.min(100, P.food + (d.f || 0) * (sp ? .4 : 1)); P.water = Math.min(100, Math.max(0, P.water + (d.wtr || 0)));
       if (d.alc) { P.pain = 0; P.numb = 200; P.temp += .15; }
-      if (sp) { P.poison = Math.max(P.poison, 40); G.msg('Estava estragado! Você passa mal.', '#8a9a50'); }
+      if (sp) { const rot = (G.T.tot - it.born) / 1440 / (d.shelf || 1) > 1.7; P.poison = Math.max(P.poison, rot ? 75 : 40); if (rot) P.salm = Math.max(P.salm, 40); G.msg('Estava estragado! Você passa mal.', '#8a9a50'); }
       else if (d.raw && rnd() < (d.salm || .55)) { P.salm = Math.max(P.salm, 70); G.msg('Comer isso cru foi má ideia...', '#8a9a50'); }
       else if (d.poison && rnd() < d.poison) { P.poison = 60; G.msg('O cogumelo era venenoso!', '#a02a24'); }
       else G.msg(d.name + ' consumido.', '#a89968');

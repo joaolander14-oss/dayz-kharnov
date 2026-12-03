@@ -67,7 +67,7 @@
     else if (d.stack > 1) s += ' × ' + it.q;
     if (d.liq != null) s += '<br>' + (it.ml || 0) + '/' + d.liq + ' ml' + (it.ml && it.dirty ? ' (suja)' : '');
     if (it.batt != null && d.batt) s += '<br>Pilhas: ' + Math.round(it.batt) + '%';
-    if (d.cat === 'food' && d.shelf < 900) s += '<br>' + (G.isSpoiled(it) ? '<span style="color:#8a9a50">Estragado</span>' : 'Fresco');
+    if (d.cat === 'food' && d.shelf < 900) { const ag = (G.T.tot - it.born) / 1440 / d.shelf; s += '<br>' + (ag > 1.7 ? '<span style="color:#6a7a30">Podre e mofado</span>' : ag > 1 ? '<span style="color:#8a9a50">Estragado</span>' : ag > .6 ? '<span style="color:#c8b060">Passando do ponto</span>' : 'Fresco'); }
     if (d.cat === 'cloth') s += '<br>Isolamento ' + (d.ins || 0) + (d.armor ? ' · Armadura ' + Math.round(d.armor * 100) : '');
     if (it.cond < .98) s += '<br>Condição ' + Math.round(it.cond * 100) + '%';
     s += '<br><span style="opacity:.6">' + K.weightOf(it).toFixed(2) + ' kg</span>';
